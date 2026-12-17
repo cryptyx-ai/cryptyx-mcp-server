@@ -65,7 +65,7 @@ Add to `claude_desktop_config.json`:
   "mcpServers": {
     "cryptyx": {
       "command": "npx",
-      "args": ["-y", "@cryptyx/mcp-server"],
+      "args": ["-y", "--package=@cryptyx/mcp-server", "cryptyx-mcp"],
       "env": {
         "CRYPTYX_API_KEY": "cx_your_key"
       }
@@ -77,18 +77,18 @@ Add to `claude_desktop_config.json`:
 ### Claude Code
 
 ```bash
-claude mcp add cryptyx --env CRYPTYX_API_KEY=cx_your_key -- npx -y @cryptyx/mcp-server
+claude mcp add cryptyx --env CRYPTYX_API_KEY=cx_your_key -- npx -y --package=@cryptyx/mcp-server cryptyx-mcp
 ```
 
 ### Any other MCP client
 
-Command `npx -y @cryptyx/mcp-server`, transport stdio, with `CRYPTYX_API_KEY` in the server's environment. Node.js 20 or later.
+Command `npx -y --package=@cryptyx/mcp-server cryptyx-mcp`, transport stdio, with `CRYPTYX_API_KEY` in the server's environment. Node.js 20 or later.
 
 ### Environment variables
 
 | Variable | Required | Default | Description |
 |---|---|---|---|
-| `CRYPTYX_API_KEY` | Yes | none | Your `cx_` API key from [cryptyx.ai/account](https://cryptyx.ai/account). Also read from `~/.config/cryptyx/config.json` (set with `npx cryptyx config set-key`). |
+| `CRYPTYX_API_KEY` | Yes | none | Your `cx_` API key from [cryptyx.ai/account](https://cryptyx.ai/account). Also read from `~/.config/cryptyx/config.json` (set with `npx -y --package=@cryptyx/mcp-server cryptyx config set-key`). |
 | `CRYPTYX_API_URL` | No | `https://cryptyx.ai` | Base URL. The server calls `<CRYPTYX_API_URL>/api/mcp`. |
 
 ---
@@ -145,8 +145,8 @@ Full details: [CHANGELOG.md](./CHANGELOG.md).
 The package also installs a terminal client for people and scripts, built on the same API key:
 
 ```bash
-npx cryptyx config set-key cx_your_key
-npx cryptyx --help
+npx -y --package=@cryptyx/mcp-server cryptyx config set-key cx_your_key
+npx -y --package=@cryptyx/mcp-server cryptyx --help
 ```
 
 Every command supports `--json` for raw output, plus `--api-key` and `--api-url` overrides.
