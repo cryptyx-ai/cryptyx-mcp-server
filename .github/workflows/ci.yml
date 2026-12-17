@@ -1,0 +1,43 @@
+name: CI
+
+# Public-repo CI for @cryptyx/mcp-server. This repository is a mirror of mcp-server/ in the CRYPTYX
+# monorepo, where the same checks run on every pull request (.github/workflows/mcp-server-ci.yml).
+# No secrets and no API key: the tests use dummy keys and a local fake server only.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test, pack and run the installed package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install
+        run: npm ci --no-audit --no-fund
+
+      - name: Test (build, MCP smoke test, CLI and security tests)
+        run: npm test
+
+      - name: Pack, install the tarball into an empty folder, run both bins
+        run: npm run test:pack

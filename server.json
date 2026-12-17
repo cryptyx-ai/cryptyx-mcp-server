@@ -20,7 +20,7 @@
     "url": "https://github.com/cryptyx-ai/cryptyx-mcp-server",
     "source": "github"
   },
-  "version": "0.15.1",
+  "version": "0.15.2",
   "remotes": [
     {
       "type": "streamable-http",
@@ -31,7 +31,7 @@
     {
       "registryType": "npm",
       "identifier": "@cryptyx/mcp-server",
-      "version": "0.15.1",
+      "version": "0.15.2",
       "transport": {
         "type": "stdio"
       },

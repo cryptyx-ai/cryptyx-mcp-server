@@ -90,6 +90,7 @@ Command `npx -y --package=@cryptyx/mcp-server cryptyx-mcp`, transport stdio, wit
 |---|---|---|---|
 | `CRYPTYX_API_KEY` | Yes | none | Your `cx_` API key from [cryptyx.ai/account](https://cryptyx.ai/account). Also read from `~/.config/cryptyx/config.json` (set with `npx -y --package=@cryptyx/mcp-server cryptyx config set-key`). |
 | `CRYPTYX_API_URL` | No | `https://cryptyx.ai` | Base URL. The server calls `<CRYPTYX_API_URL>/api/mcp`. |
+| `CRYPTYX_ALLOW_CUSTOM_ORIGIN` | No | not set | Set to `1` to let the server and the CLI send your API key to a base URL other than HTTPS on `cryptyx.ai` or a `*.cryptyx.ai` host. Without it, such a URL is refused before any request is sent. |
 
 ---
 
@@ -149,7 +150,14 @@ npx -y --package=@cryptyx/mcp-server cryptyx config set-key cx_your_key
 npx -y --package=@cryptyx/mcp-server cryptyx --help
 ```
 
-Every command supports `--json` for raw output, plus `--api-key` and `--api-url` overrides.
+Data commands support `--json` for raw output, plus `--api-key` and `--api-url` overrides; `config` commands take neither.
+
+The read-only promise above covers the MCP tools. In the CLI, only these commands write, and only on your own machine:
+
+- `cryptyx config set-key` saves your key to `~/.config/cryptyx/config.json`, readable by your user only, and keeps your other saved settings.
+- `cryptyx config clear` deletes that file.
+
+`cryptyx signals` is retired: every form of it prints one line and exits. To test your own rule, use `/api/v1/episode-study` with custom conditions.
 
 ## Execution stays with you
 

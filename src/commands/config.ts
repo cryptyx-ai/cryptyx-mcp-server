@@ -1,5 +1,5 @@
 import { defineCommand } from 'citty';
-import { getConfig, getConfigPath, writeStoredConfig, clearStoredConfig } from '../api-client.js';
+import { getConfig, getConfigPath, updateStoredConfig, clearStoredConfig } from '../api-client.js';
 import { ok, fail, warn } from '../formatters/common.js';
 import pc from 'picocolors';
 
@@ -17,8 +17,18 @@ const setKey = defineCommand({
     if (!args.key.startsWith('cx_')) {
       warn('Key does not start with cx_ — are you sure this is a CRYPTYX API key?');
     }
-    writeStoredConfig({ apiKey: args.key });
-    ok(`API key saved to ${getConfigPath()}`);
+    if (!args.key.trim()) {
+      fail('The API key is empty.');
+      process.exit(1);
+    }
+    try {
+      // Merge: other saved settings (for example apiUrl) are kept. The file is written owner-only (0600).
+      updateStoredConfig({ apiKey: args.key });
+    } catch (err) {
+      fail(`API key not saved. ${err instanceof Error ? err.message : String(err)}`);
+      process.exit(1);
+    }
+    ok(`API key saved to ${getConfigPath()} (readable by your user only)`);
     console.log(`  Key: ${maskKey(args.key)}`);
   },
 });
@@ -40,8 +50,13 @@ const clear = defineCommand({
   meta: { name: 'clear', description: 'Clear saved configuration' },
   args: {},
   async run() {
-    clearStoredConfig();
-    ok('Configuration cleared');
+    try {
+      const outcome = clearStoredConfig();
+      ok(outcome === 'cleared' ? `Configuration cleared (${getConfigPath()} deleted)` : 'Configuration cleared (no config file)');
+    } catch (err) {
+      fail(`Configuration not cleared. ${err instanceof Error ? err.message : String(err)}`);
+      process.exit(1);
+    }
   },
 });
 

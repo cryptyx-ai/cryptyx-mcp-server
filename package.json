@@ -1,12 +1,13 @@
 {
   "name": "@cryptyx/mcp-server",
-  "version": "0.15.1",
+  "version": "0.15.2",
   "description": "CRYPTYX — Digital Asset Intelligence. Signal or noise, measured before your agent trades. Institutional-grade quant intelligence for digital assets. Scan the market on hundreds of metrics, study every prior instance of a move, and test the rules your agent runs on years of history.",
   "mcpName": "io.github.cryptyx-ai/cryptyx-mcp-server",
   "type": "module",
   "main": "dist/server.js",
   "bin": {
     "cryptyx-mcp": "dist/server.js",
+    "mcp-server": "dist/server.js",
     "cryptyx": "dist/cli.js"
   },
   "files": [
@@ -19,7 +20,9 @@
     "build": "npm run clean && tsc",
     "dev": "tsx src/server.ts",
     "start": "node dist/server.js",
-    "test": "npm run build && node scripts/smoke-test.mjs"
+    "prepack": "npm run build",
+    "test": "npm run build && node scripts/smoke-test.mjs && node scripts/security-test.mjs",
+    "test:pack": "bash scripts/pack-check.sh"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.27.1",
