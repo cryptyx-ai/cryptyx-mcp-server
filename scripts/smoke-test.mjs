@@ -50,7 +50,7 @@ const notify = (method, params = {}) => child.stdin.write(JSON.stringify({ jsonr
 const EXPECTED_TOOLS = [
   'get_cryptyx_overview', 'get_coin_study', 'get_episode_study', 'check_coverage', 'get_data_liveness',
   'get_price_history', 'analyze_metric', 'scan_metric_universe', 'get_live_prices', 'get_featured_metrics',
-  'analyze_metrics_composite',
+  'analyze_metrics_composite', 'get_tear_sheet',
 ];
 
 try {

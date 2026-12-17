@@ -8,7 +8,7 @@ homepage: https://cryptyx.ai
 license: MIT
 repository: https://github.com/cryptyx-ai/cryptyx-mcp-server
 npmPackage: "@cryptyx/mcp-server"
-installCommand: "npx @cryptyx/mcp-server"
+installCommand: "npx -y --package=@cryptyx/mcp-server cryptyx-mcp"
 configSchema:
   type: object
   required:
