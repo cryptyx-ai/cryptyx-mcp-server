@@ -8,7 +8,7 @@ import { PACKAGE_VERSION } from './version.js';
 
 import snapshot from './commands/snapshot.js';
 import market from './commands/market.js';
-import signals from './commands/signals.js';
+import signals, { exitRetiredSignals } from './commands/signals.js';
 import factors from './commands/factors.js';
 import divergences from './commands/divergences.js';
 import pulse from './commands/pulse.js';
@@ -40,5 +40,8 @@ const main = defineCommand({
     config,
   },
 });
+
+// Retired command group: answer before citty parses anything, so no flag (not even --help) reaches the old code path.
+if (process.argv.slice(2).find((a) => !a.startsWith('-')) === 'signals') exitRetiredSignals();
 
 runMain(main);

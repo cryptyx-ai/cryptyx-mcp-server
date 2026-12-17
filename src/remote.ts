@@ -6,7 +6,7 @@
  * display names, payload shaping, the attribution footer, quotas and tier
  * checks) are exactly what the remote connector returns.
  */
-import type { CryptyxConfig } from './api-client.js';
+import { assertKeyAllowedFor, type CryptyxConfig } from './api-client.js';
 
 /** Remote tools can take up to ~120 s (full-history backtests); the remote route allows 300 s. */
 export const CALL_TIMEOUT_MS = 290_000;
@@ -47,19 +47,88 @@ interface JsonRpcResponse {
   error?: { code?: unknown; message?: unknown; data?: unknown };
 }
 
-/** Parse a JSON body, or the last `data:` event of an SSE body (the connector answers JSON today). */
-function parseBody(text: string, contentType: string): JsonRpcResponse {
-  if (contentType.includes('text/event-stream')) {
-    const events = text
-      .split('\n')
-      .filter((l) => l.startsWith('data:'))
-      .map((l) => l.slice(5).trim())
-      .filter(Boolean);
-    const last = events[events.length - 1];
-    if (!last) throw new Error('CRYPTYX remote MCP returned an empty event stream');
-    return JSON.parse(last) as JsonRpcResponse;
+/** The connector's reply was not a usable JSON-RPC response for this request. */
+export class RemoteProtocolError extends Error {
+  constructor(message: string) {
+    super(`CRYPTYX remote MCP: ${message}`);
+    this.name = 'RemoteProtocolError';
   }
-  return JSON.parse(text) as JsonRpcResponse;
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+/** A JSON-RPC response (not a request or notification) carrying this id. */
+function isReplyTo(msg: unknown, id: number): msg is JsonRpcResponse {
+  return isObject(msg) && msg.id === id && !('method' in msg);
+}
+
+/**
+ * Split a text/event-stream body into the data payloads of its events (WHATWG SSE framing:
+ * events end at a blank line; an event's `data:` lines join with "\n"; one leading space is dropped).
+ */
+export function sseDataPayloads(text: string): string[] {
+  const payloads: string[] = [];
+  let data: string[] = [];
+  const flush = () => {
+    if (data.length > 0) payloads.push(data.join('\n'));
+    data = [];
+  };
+  for (const line of text.split(/\r\n|\r|\n/)) {
+    if (line === '') {
+      flush();
+      continue;
+    }
+    if (line.startsWith(':')) continue; // comment / keep-alive
+    const colon = line.indexOf(':');
+    const field = colon === -1 ? line : line.slice(0, colon);
+    let value = colon === -1 ? '' : line.slice(colon + 1);
+    if (value.startsWith(' ')) value = value.slice(1);
+    if (field === 'data') data.push(value);
+  }
+  flush(); // a stream may end without the final blank line
+  return payloads;
+}
+
+/**
+ * Find the reply to request `id` in a JSON body or an SSE body. The stream may also carry notifications,
+ * server requests or replies to other ids before or after it; those are skipped. The reply must carry
+ * a `result` or an `error`.
+ */
+export function extractReply(text: string, contentType: string, id: number): JsonRpcResponse {
+  const messages: unknown[] = [];
+  const collect = (payload: string) => {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(payload);
+    } catch {
+      return; // not JSON (for example a non-JSON-RPC event): ignore
+    }
+    if (Array.isArray(parsed)) messages.push(...parsed);
+    else messages.push(parsed);
+  };
+  if (contentType.includes('text/event-stream')) {
+    for (const payload of sseDataPayloads(text)) collect(payload);
+  } else {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      throw new RemoteProtocolError('the reply is not valid JSON');
+    }
+    if (Array.isArray(parsed)) messages.push(...parsed);
+    else messages.push(parsed);
+  }
+  // JSON-RPC answers an unparseable request with id null: surface that error rather than "no reply".
+  const reply =
+    messages.find((m) => isReplyTo(m, id)) ??
+    messages.find((m): m is JsonRpcResponse => isObject(m) && m.id === null && isObject(m.error));
+  if (!reply) throw new RemoteProtocolError(`no reply to request ${id} in the response`);
+  if (!('result' in reply) && !isObject(reply.error)) {
+    throw new RemoteProtocolError(`the reply to request ${id} has neither a result nor an error`);
+  }
+  return reply;
 }
 
 let nextId = 1;
@@ -75,6 +144,9 @@ export async function remoteRpc(
   params: Record<string, unknown>,
   timeoutMs: number,
 ): Promise<unknown> {
+  // Before any request carries the key: only an HTTPS cryptyx.ai origin, unless explicitly allowed.
+  assertKeyAllowedFor(cfg);
+  const id = nextId++;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -86,13 +158,13 @@ export async function remoteRpc(
         Authorization: `Bearer ${cfg.apiKey}`,
         'User-Agent': userAgent,
       },
-      body: JSON.stringify({ jsonrpc: '2.0', id: nextId++, method, params }),
+      body: JSON.stringify({ jsonrpc: '2.0', id, method, params }),
       signal: controller.signal,
     });
     const text = await res.text();
     if (!res.ok) throw new RemoteHttpError(res.status, text);
-    const body = parseBody(text, res.headers.get('content-type') ?? '');
-    if (body.error) {
+    const body = extractReply(text, res.headers.get('content-type') ?? '', id);
+    if (isObject(body.error)) {
       const code = typeof body.error.code === 'number' ? body.error.code : -32603;
       const message = typeof body.error.message === 'string' ? body.error.message : 'CRYPTYX remote MCP error';
       throw new RpcError(code, message, body.error.data);

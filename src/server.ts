@@ -46,7 +46,7 @@ function errorResult(text: string): CallToolResult {
 function missingKeyResult(): CallToolResult {
   return errorResult(
     `CRYPTYX_API_KEY is not set. Create an API key at ${ACCOUNT_URL}, then add it to this server's env config as ` +
-      'CRYPTYX_API_KEY (or run `npx cryptyx config set-key <key>`) and restart your MCP client.',
+      'CRYPTYX_API_KEY (or run `npx -y --package=@cryptyx/mcp-server cryptyx config set-key <key>`) and restart your MCP client.',
   );
 }
 
@@ -65,6 +65,24 @@ function isTool(value: unknown): value is Tool {
   return typeof t.name === 'string' && !!t.inputSchema && typeof t.inputSchema === 'object';
 }
 
+/** One stderr line per distinct reason. Never includes the API key or a response body. */
+const warnedFallbacks = new Set<string>();
+function warnFallback(reason: string): void {
+  if (warnedFallbacks.has(reason)) return;
+  warnedFallbacks.add(reason);
+  process.stderr.write(`cryptyx-mcp: could not load the live tool list (${reason}); serving the bundled list.\n`);
+}
+
+function fallbackReason(err: unknown): string {
+  if (err instanceof RemoteHttpError) {
+    return err.status === 401 || err.status === 403
+      ? `the API key was rejected, HTTP ${err.status}; check CRYPTYX_API_KEY`
+      : `HTTP ${err.status}`;
+  }
+  if (err instanceof RpcError) return `JSON-RPC error ${err.code}`;
+  return err instanceof Error ? err.message : String(err);
+}
+
 async function listTools(): Promise<Tool[]> {
   if (cfg.apiKey) {
     try {
@@ -73,8 +91,10 @@ async function listTools(): Promise<Tool[]> {
         liveToolNames = new Set(result.tools.map((t) => t.name));
         return result.tools;
       }
-    } catch {
-      // Offline, key rejected or connector unreachable: the bundled list is identical at release time.
+      warnFallback('the reply carried no valid tool list');
+    } catch (err) {
+      // Offline, key rejected, untrusted origin or connector unreachable: the bundled list matches at release time.
+      warnFallback(fallbackReason(err));
     }
   }
   return CONNECTOR.tools as Tool[];
@@ -90,13 +110,11 @@ async function callTool(name: string, args: Record<string, unknown>): Promise<Ca
     return missingKeyResult();
   }
   try {
-    return (await remoteRpc(
-      cfg,
-      userAgent,
-      'tools/call',
-      { name, arguments: args },
-      CALL_TIMEOUT_MS,
-    )) as CallToolResult;
+    const result = await remoteRpc(cfg, userAgent, 'tools/call', { name, arguments: args }, CALL_TIMEOUT_MS);
+    if (!result || typeof result !== 'object' || !Array.isArray((result as { content?: unknown }).content)) {
+      return errorResult('CRYPTYX remote MCP returned a tool result without content. Try again in a moment.');
+    }
+    return result as CallToolResult;
   } catch (err) {
     if (err instanceof RpcError) throw err;
     if (err instanceof RemoteHttpError) return httpErrorResult(err);
